@@ -45,7 +45,11 @@ export default function SynthesisPanel() {
       const items = paths.map((data) =>
         makePathItem("", data.segments, data.closed, "#000000", sw),
       );
-      addLayer(`Topography ${params.noiseScale}mm/${params.levels}lv`, "topography", items, { ...params });
+      addLayer(`Topography ${params.noiseScale}mm/${params.levels}lv`, "topography", items, {
+        ...params,
+        _clipW: dims.width * PX_PER_MM,
+        _clipH: dims.height * PX_PER_MM,
+      });
       select(useLayersStore.getState().layers[0].id);
     }
   }, [addLayer, select, config, workerGenerate]);

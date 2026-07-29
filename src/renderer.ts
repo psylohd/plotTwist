@@ -33,9 +33,23 @@ export function render(
   for (let i = layers.length - 1; i >= 0; i--) {
     const layer = layers[i];
     if (!layer.visible) continue;
-    for (const item of layer.items) {
-      if (!item.visible) continue;
-      drawItem(ctx, vp, item);
+    if (layer.clip) {
+      // Apply VP once, clip, then draw items without re-applying VP.
+      ctx.save();
+      applyViewport(ctx, vp);
+      ctx.beginPath();
+      ctx.rect(layer.clip.x, layer.clip.y, layer.clip.w, layer.clip.h);
+      ctx.clip();
+      for (const item of layer.items) {
+        if (!item.visible) continue;
+        drawItemNoViewport(ctx, item as PathItem);
+      }
+      ctx.restore();
+    } else {
+      for (const item of layer.items) {
+        if (!item.visible) continue;
+        drawItem(ctx, vp, item);
+      }
     }
   }
 
@@ -51,6 +65,8 @@ export interface LayerRenderData {
   id: string;
   visible: boolean;
   items: CanvasItem[];
+  /** Optional clip rect in document pixels — renders only within this region. */
+  clip?: { x: number; y: number; w: number; h: number };
 }
 
 export interface SelectionRenderData {
@@ -81,6 +97,21 @@ function drawItem(ctx: CanvasRenderingContext2D, vp: Viewport, item: CanvasItem)
   } else if (item.type === "raster") {
     drawRaster(ctx, item as RasterItem);
   }
+
+  ctx.restore();
+}
+
+/** Like drawItem but assumes VP is already in the CTM (caller applied it). */
+function drawItemNoViewport(ctx: CanvasRenderingContext2D, item: PathItem): void {
+  ctx.save();
+
+  ctx.translate(item.x, item.y);
+  ctx.rotate((item.rotation * Math.PI) / 180);
+  ctx.scale(item.scaleX, item.scaleY);
+
+  ctx.globalAlpha = item.opacity;
+
+  drawPath(ctx, item);
 
   ctx.restore();
 }

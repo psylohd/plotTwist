@@ -8,9 +8,22 @@ export default function LayersPanel() {
   const layers = useLayersStore((s) => s.layers);
   const removeLayer = useLayersStore((s) => s.removeLayer);
   const toggleVisible = useLayersStore((s) => s.toggleVisible);
+  const setParentId = useLayersStore((s) => s.setParentId);
   const reorder = useLayersStore((s) => s.reorder);
   const selectedId = useSelectionStore((s) => s.selectedLayerId);
   const select = useSelectionStore((s) => s.select);
+
+  // Only show root layers (no parentId)
+  const rootLayers = layers.filter((l) => !l.parentId);
+  // Map: parent layer id -> array of child layers
+  const childrenByParent = new Map<string, typeof layers>();
+  for (const l of layers) {
+    if (l.parentId) {
+      const arr = childrenByParent.get(l.parentId);
+      if (arr) arr.push(l);
+      else childrenByParent.set(l.parentId, [l]);
+    }
+  }
 
   return (
     <div className="flex flex-col">
@@ -18,14 +31,14 @@ export default function LayersPanel() {
         <h3 className="text-[11px] font-semibold text-foreground-500 uppercase tracking-wider">
           Layers
         </h3>
-        {layers.length > 0 && (
+        {rootLayers.length > 0 && (
           <span className="text-[10px] text-foreground-500 tabular-nums bg-default px-1.5 py-0.5 rounded-md">
-            {layers.length}
+            {rootLayers.length}
           </span>
         )}
       </div>
 
-      {layers.length === 0 ? (
+      {rootLayers.length === 0 ? (
         <div className="flex flex-col items-center gap-2 px-3 pb-6 pt-2 text-center">
           <svg
             width="32"
@@ -65,8 +78,9 @@ export default function LayersPanel() {
         </div>
       ) : (
         <div className="flex flex-col px-2 pb-2">
-          {layers.map((layer, i) => {
+          {rootLayers.map((layer, i) => {
             const isSelected = selectedId === layer.id;
+            const children = childrenByParent.get(layer.id);
             return (
               <div
                 key={layer.id}
@@ -75,7 +89,8 @@ export default function LayersPanel() {
                   select(selectedId === layer.id ? null : layer.id)
                 }
                 onDragStart={(e) => {
-                  e.dataTransfer.setData("text/plain", String(i));
+                  const actualIdx = layers.findIndex(l => l.id === layer.id);
+                  e.dataTransfer.setData("text/plain", String(actualIdx));
                   e.dataTransfer.effectAllowed = "move";
                 }}
                 onDragOver={(e) => {
@@ -87,7 +102,8 @@ export default function LayersPanel() {
                   const from = parseInt(
                     e.dataTransfer.getData("text/plain"),
                   );
-                  if (!isNaN(from) && from !== i) reorder(from, i);
+                  const to = layers.findIndex(l => l.id === layer.id);
+                  if (!isNaN(from) && !isNaN(to) && from !== to) reorder(from, to);
                 }}
                 className={`group flex items-center gap-2 px-2 py-2 rounded-lg text-xs transition-all cursor-pointer border ${
                   isSelected
@@ -110,14 +126,23 @@ export default function LayersPanel() {
                   <circle cx="6" cy="12" r="1" fill="currentColor" />
                   <circle cx="10" cy="12" r="1" fill="currentColor" />
                 </svg>
-
                 {/* Type icon */}
                 <span className="text-foreground-400">
-                  {layer.tool === "spirograph" ? (
+                  {children ? (
+                    <AudioLines className={ICON_CLS} />
+                  ) : layer.tool === "spirograph" ? (
                     <Target className={ICON_CLS} />
                   ) : layer.tool === "import" ? (
                     <Image className={ICON_CLS} />
                   ) : layer.tool === "wave" ? (
+                    <AudioLines className={ICON_CLS} />
+                  ) : layer.tool === "sketchy" ? (
+                    <AudioLines className={ICON_CLS} />
+                  ) : layer.tool === "crossed" ? (
+                    <AudioLines className={ICON_CLS} />
+                  ) : layer.tool === "spiral" ? (
+                    <AudioLines className={ICON_CLS} />
+                  ) : layer.tool === "topography" ? (
                     <AudioLines className={ICON_CLS} />
                   ) : null}
                 </span>
@@ -126,7 +151,7 @@ export default function LayersPanel() {
                 <span
                   className={`flex-1 truncate ${layer.visible ? "text-foreground" : "text-foreground-500"}`}
                 >
-                  {layer.name}
+                  {children ? children[0].name : layer.name}
                 </span>
 
                 {/* Visibility */}
@@ -178,6 +203,12 @@ export default function LayersPanel() {
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
+                    if (children) {
+                      for (const child of children) {
+                        setParentId(child.id, null);
+                        if (!child.visible) toggleVisible(child.id);
+                      }
+                    }
                     removeLayer(layer.id);
                   }}
                   className="shrink-0 w-6 h-6 flex items-center justify-center rounded-md text-red-400 hover:text-red-300 hover:bg-red-400/10 opacity-0 group-hover:opacity-100 transition-opacity"

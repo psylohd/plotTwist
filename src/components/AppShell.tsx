@@ -112,7 +112,7 @@ export default function AppShell() {
     <div className="flex flex-col h-full bg-background">
       <div className="flex items-center justify-between px-4 py-2 border-b border-divider">
         <div className="flex items-center gap-1">
-          <span className="text-sm font-semibold text-foreground mr-2">Plottwist</span>
+          <span className="text-sm font-semibold text-foreground mr-2">PlotTwist</span>
           <DocumentModal />
           <Separator orientation="vertical" className="h-5" />
           <Tooltip>

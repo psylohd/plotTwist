@@ -37,6 +37,8 @@ export default function Workspace() {
   const dragStartBounds = useRef<BBox | null>(null);
   const dragStartWorld = useRef({ x: 0, y: 0 });
   const dragLayerId = useRef<string | null>(null);
+  /** Tracks clip dimensions for topography layers during live resize. */
+  const topoClipRef = useRef<{ w: number; h: number } | null>(null);
 
   const docDims = effectiveDimensions(config);
   const docPxW = docDims.width * PX_PER_MM;
@@ -44,18 +46,46 @@ export default function Workspace() {
 
   // Build render data from zustand layers
   const buildLayerData = useCallback((): LayerRenderData[] => {
-    return layers.map((l) => ({
-      id: l.id,
-      visible: l.visible,
-      items: (getLayerItems(l.id) as CanvasItem[]) || [],
-    }));
-  }, [layers]);
+    return layers.map((l) => {
+      const data: LayerRenderData = {
+        id: l.id,
+        visible: l.visible,
+        items: (getLayerItems(l.id) as CanvasItem[]) || [],
+      };
+      if (l.tool === "topography" && l.params) {
+        const pp = l.params as Record<string, unknown>;
+        const clipW = topoClipRef.current?.w ?? (pp._clipW as number) ?? docPxW;
+        const clipH = topoClipRef.current?.h ?? (pp._clipH as number) ?? docPxH;
+        data.clip = {
+          x: (docPxW - clipW) / 2,
+          y: (docPxH - clipH) / 2,
+          w: clipW,
+          h: clipH,
+        };
+      }
+      return data;
+    });
+  }, [layers, docPxW, docPxH]);
 
   const getSelectionData = useCallback((): SelectionRenderData | null => {
     if (!selectedLayerId) return null;
     const items = getLayerItems(selectedLayerId) as CanvasItem[];
     if (items.length === 0) return null;
-    const bounds = computeLayerBounds(items);
+    const layer = layers.find((l) => l.id === selectedLayerId);
+    let bounds: BBox | null;
+    if (layer?.tool === "topography" && layer.params) {
+      const pp = layer.params as Record<string, unknown>;
+      const clipW = topoClipRef.current?.w ?? (pp._clipW as number) ?? docPxW;
+      const clipH = topoClipRef.current?.h ?? (pp._clipH as number) ?? docPxH;
+      bounds = {
+        x: (docPxW - clipW) / 2,
+        y: (docPxH - clipH) / 2,
+        width: clipW,
+        height: clipH,
+      };
+    } else {
+      bounds = computeLayerBounds(items);
+    }
     if (!bounds) return null;
     // Expand for handle clearance
     bounds.x -= 4;
@@ -63,7 +93,7 @@ export default function Workspace() {
     bounds.width += 8;
     bounds.height += 8;
     return { bounds, items };
-  }, [selectedLayerId]);
+  }, [selectedLayerId, layers, docPxW, docPxH]);
 
   // ---- Render loop ----
   const doRender = useCallback(() => {
@@ -349,6 +379,37 @@ export default function Workspace() {
       if (isResizing.current && handleKind.current && dragStartBounds.current && lid) {
         const k = handleKind.current;
         const sb = dragStartBounds.current;
+        const layer = layers.find((l) => l.id === lid);
+
+        if (layer?.tool === "topography") {
+          // Clip-mask resize: compute new clip dimensions from handle position.
+          const pad = 4;
+          const origClipX = sb.x + pad;
+          const origClipY = sb.y + pad;
+          const origClipW = sb.width - pad * 2;
+          const origClipH = sb.height - pad * 2;
+          let newW = origClipW;
+          let newH = origClipH;
+          if (k.includes("e")) newW = world.x - origClipX;
+          if (k.includes("w")) newW = (origClipX + origClipW) - world.x;
+          if (k.includes("s")) newH = world.y - origClipY;
+          if (k.includes("n")) newH = (origClipY + origClipH) - world.y;
+          const minPx = 20;
+          newW = Math.max(minPx, Math.min(docPxW, newW));
+          newH = Math.max(minPx, Math.min(docPxH, newH));
+          if (k.length === 2 && !e.ctrlKey && !e.metaKey) {
+            const ratio = origClipW / (origClipH || 1);
+            if (k.includes("e") || k.includes("w")) newH = newW / ratio;
+            else newW = newH * ratio;
+            newH = Math.max(minPx, Math.min(docPxH, newH));
+            newW = Math.max(minPx, Math.min(docPxW, newW));
+          }
+          topoClipRef.current = { w: newW, h: newH };
+          lastScreen.current = pos;
+          doRenderRef.current();
+          return;
+        }
+
         let sx = 1, sy = 1;
         if (k.includes("e")) sx = (world.x - sb.x) / sb.width;
         if (k.includes("w")) sx = (sb.x + sb.width - world.x) / sb.width;
@@ -392,12 +453,19 @@ export default function Workspace() {
     const onMouseUp = () => {
       // Persist current transform to layer params
       if (dragLayerId.current) {
-        const items = getLayerItems(dragLayerId.current) as CanvasItem[];
-        if (items.length > 0) {
-          const it = items[0];
-          const store = useLayersStore.getState();
-          const layer = store.layers.find((l) => l.id === dragLayerId.current);
-          if (layer) {
+        const store = useLayersStore.getState();
+        const layer = store.layers.find((l) => l.id === dragLayerId.current);
+        if (layer?.tool === "topography" && topoClipRef.current) {
+          store.updateLayerParams(dragLayerId.current, {
+            ...layer.params,
+            _clipW: topoClipRef.current.w,
+            _clipH: topoClipRef.current.h,
+          });
+          topoClipRef.current = null;
+        } else {
+          const items = getLayerItems(dragLayerId.current) as CanvasItem[];
+          if (items.length > 0 && layer) {
+            const it = items[0];
             store.updateLayerParams(dragLayerId.current, {
               ...layer.params,
               _px: it.x, _py: it.y,

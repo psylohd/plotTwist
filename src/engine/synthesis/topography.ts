@@ -56,6 +56,17 @@ export function generateTopography(
   return allPaths;
 }
 
+
+export function normalizeTopographyParams(raw: Record<string, unknown>): TopographyParams {
+  return {
+    noiseScale: (raw.noiseScale as number) ?? 30,
+    octaves: (raw.octaves as number) ?? 3,
+    seed: raw.seed as number | undefined,
+    levels: (raw.levels as number) ?? 5,
+    sampleStep: (raw.sampleStep as number) ?? 2,
+    simplifyMm: (raw.simplifyMm as number) ?? 0.3,
+  };
+}
 export function defaultTopographyParams(): TopographyParams {
   return {
     noiseScale: 30,

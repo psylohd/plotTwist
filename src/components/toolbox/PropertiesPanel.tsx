@@ -14,11 +14,18 @@ import {
   defaultWaveParams,
   type WaveParams,
 } from "../../engine/convert/wave";
+import {
+  generateTopography,
+  defaultTopographyParams,
+  normalizeTopographyParams,
+  type TopographyParams,
+} from "../../engine/synthesis/topography";
 import { ImageRasterSource } from "../../engine/raster/source";
 import { useLayersStore, getLayerItems, makePathItem } from "../../store/layers";
 import { useSelectionStore } from "../../store/selection";
 import { useDocumentStore } from "../../store/document";
-import type { CanvasItem, RasterItem } from "../../types/canvas";
+import type { CanvasItem, RasterItem, PathItem } from "../../types/canvas";
+import { effectiveDimensions } from "../../types/document";
 
 const PX_PER_MM = 3.78;
 
@@ -248,6 +255,106 @@ function SpirographProps({ layerId }: { layerId: string }) {
   );
 }
 
+// ── Topography properties ───────────────────────────────────────────
+
+function TopographyProps({ layerId }: { layerId: string }) {
+  const replaceLayerItems = useLayersStore((s) => s.replaceLayerItems);
+  const updateLayerParams = useLayersStore((s) => s.updateLayerParams);
+  const penMm = useDocumentStore((s) => s.config.penTipWidth);
+  const layers = useLayersStore((s) => s.layers);
+  const config = useDocumentStore((s) => s.config);
+  const layer = layers.find((l) => l.id === layerId);
+  const mounted = useRef(false);
+
+  const [p, setP] = useState<TopographyParams>(() => {
+    const raw = layer?.params as Record<string, unknown> | undefined;
+    return raw ? normalizeTopographyParams(raw) : defaultTopographyParams();
+  });
+
+  useEffect(() => {
+    if (!mounted.current) { mounted.current = true; return; }
+    mounted.current = true;
+
+    const cfg = useDocumentStore.getState().config;
+    const pm = cfg.penTipWidth;
+    const sw = PX_PER_MM * pm;
+    const dims = effectiveDimensions(cfg);
+
+
+    const lp = useLayersStore.getState().layers.find((l) => l.id === layerId);
+    const pp = lp?.params as Record<string, unknown> | undefined;
+    const clipW = Math.min((pp?._clipW as number) ?? dims.width * PX_PER_MM, dims.width * PX_PER_MM);
+    const clipH = Math.min((pp?._clipH as number) ?? dims.height * PX_PER_MM, dims.height * PX_PER_MM);
+
+    const paths = generateTopography(p, dims.width, dims.height);
+    const items = paths.map((data) =>
+      makePathItem(layerId, data.segments, data.closed, "#000000", sw),
+    );
+
+    replaceLayerItems(layerId, items);
+    updateLayerParams(layerId, { ...p, _clipW: clipW, _clipH: clipH });
+  }, [p, layerId]);
+
+  return (
+    <div className="flex flex-col gap-4 px-3 pb-4 pt-2">
+      <NumberField minValue={1} maxValue={200} step={1} value={p.noiseScale}
+        onChange={(v) => setP((x) => ({ ...x, noiseScale: v }))}>
+        <Label>Noise scale (mm)</Label>
+        <NumberField.Group>
+          <NumberField.DecrementButton />
+          <NumberField.Input />
+          <NumberField.IncrementButton />
+        </NumberField.Group>
+      </NumberField>
+
+      <NumberField minValue={1} maxValue={8} step={1} value={p.octaves}
+        onChange={(v) => setP((x) => ({ ...x, octaves: v }))}>
+        <Label>Octaves</Label>
+        <NumberField.Group>
+          <NumberField.DecrementButton />
+          <NumberField.Input />
+          <NumberField.IncrementButton />
+        </NumberField.Group>
+      </NumberField>
+
+      <NumberField minValue={1} maxValue={20} step={1} value={p.levels}
+        onChange={(v) => setP((x) => ({ ...x, levels: v }))}>
+        <Label>Contour levels</Label>
+        <NumberField.Group>
+          <NumberField.DecrementButton />
+          <NumberField.Input />
+          <NumberField.IncrementButton />
+        </NumberField.Group>
+      </NumberField>
+
+      <NumberField minValue={0.5} maxValue={20} step={0.5} value={p.sampleStep}
+        onChange={(v) => setP((x) => ({ ...x, sampleStep: v }))}>
+        <Label>Sample step (mm)</Label>
+        <NumberField.Group>
+          <NumberField.DecrementButton />
+          <NumberField.Input />
+          <NumberField.IncrementButton />
+        </NumberField.Group>
+      </NumberField>
+
+      <NumberField minValue={0} maxValue={5} step={0.1} value={p.simplifyMm}
+        onChange={(v) => setP((x) => ({ ...x, simplifyMm: v }))}>
+        <Label>Simplify (mm)</Label>
+        <NumberField.Group>
+          <NumberField.DecrementButton />
+          <NumberField.Input />
+          <NumberField.IncrementButton />
+        </NumberField.Group>
+      </NumberField>
+
+      <Separator />
+      <div className="text-[10px] text-foreground-500">
+        Pen: {penMm.toFixed(1)}mm · Stroke: {(PX_PER_MM * penMm).toFixed(1)}px
+      </div>
+    </div>
+  );
+}
+
 // ── Wave properties ─────────────────────────────────────────────────
 
 function WaveProps({ layerId }: { layerId: string }) {
@@ -334,7 +441,7 @@ function WaveProps({ layerId }: { layerId: string }) {
         </NumberField.Group>
       </NumberField>
 
-      <NumberField minValue={0.01} maxValue={0.5} step={0.01} value={p.frequency}
+      <NumberField minValue={0.2} maxValue={0.8} step={0.01} value={p.frequency}
         onChange={(v) => setP((x) => ({ ...x, frequency: v }))}>
         <Label>Frequency</Label>
         <NumberField.Group>
@@ -373,6 +480,7 @@ function ConvertSection() {
   const addLayer = useLayersStore((s) => s.addLayer);
   const select = useSelectionStore((s) => s.select);
   const toggleVisible = useLayersStore((s) => s.toggleVisible);
+  const setParentId = useLayersStore((s) => s.setParentId);
   const layers = useLayersStore((s) => s.layers);
   const penMm = useDocumentStore((s) => s.config.penTipWidth);
 
@@ -398,11 +506,13 @@ function ConvertSection() {
       const pathItems = pathData.map((data) =>
         makePathItem("", data.segments, data.closed, "#000000", sw),
       );
-      addLayer(`Wave ${params.lines} lines`, "wave", pathItems, { ...params });
+      const dataUrl = canvas.toDataURL();
+      addLayer(importLayer.name, "wave", pathItems, { ...params, _type: "wave", _imageData: dataUrl, _importLayerId: importLayer.id });
       select(useLayersStore.getState().layers[0].id);
       if (importLayer.visible) toggleVisible(importLayer.id);
+      setParentId(importLayer.id, useLayersStore.getState().layers[0].id);
     }
-  }, [addLayer, select, toggleVisible, layers]);
+  }, [addLayer, select, toggleVisible, setParentId, layers]);
 
   return (
     <div className="flex flex-col gap-2 px-3 pb-4 pt-2">
@@ -437,7 +547,8 @@ export default function PropertiesPanel({ layerId }: { layerId: string }) {
 
   return (
     <div className="flex flex-col">
-      {layer.tool === "spirograph" && <SpirographProps layerId={layerId} />}
+      {layer.tool === "spirograph" && <SpirographProps layerId={layerId} key={layerId} />}
+      {layer.tool === "topography" && <TopographyProps layerId={layerId} key={layerId} />}
       {layer.tool === "wave" && null}
       {layer.tool === "import" && null}
     </div>

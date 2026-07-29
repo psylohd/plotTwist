@@ -12,6 +12,8 @@ export interface WaveParams {
   whitePoint: number;
   blur: number;
   simplifyMm: number;
+  /** Wave line direction in degrees: 0 = horizontal, 90 = vertical. */
+  angle: number;
 }
 
 /** 1D box blur via sliding window — O(n) independent of radius. */
@@ -44,23 +46,68 @@ export function generateWave(
 ): PathData[] {
   const {
     lines, xstep, amplitude, frequency,
-    contrast, blackPoint, whitePoint, blur, simplifyMm,
+    contrast, blackPoint, whitePoint, blur, simplifyMm, angle,
   } = params;
   const { width, height } = source;
+  const angleRad = (angle * Math.PI) / 180;
+  const cosA = Math.cos(angleRad);
+  const sinA = Math.sin(angleRad);
+  // normal (perpendicular to wave direction) — displacement goes this way
+  const nx = -sinA;
+  const ny = cosA;
 
-  const rowH = height / lines;
+  // Perpendicular extent of the image: spacing lines across this
+  const perpExtent = Math.abs(width * sinA) + Math.abs(height * cosA);
+  const rowH = perpExtent / lines;
   const bRange = whitePoint - blackPoint || 1;
   const paths: PathData[] = [];
-  const numSamples = Math.ceil(width / xstep);
   const blurRadius = blur > 0 ? Math.round(blur / xstep) : 0;
 
-  for (let li = 0; li < lines; li++) {
-    const baseY = li * rowH + rowH / 2;
+  const cx = width / 2;
+  const cy = height / 2;
+  // diagonal — each line can span at most this much t-range
+  const diagLen = Math.sqrt(width * width + height * height);
+  const maxSamples = Math.ceil(diagLen / xstep) + 1;
 
-    // Pre-sample raw brightness
+  for (let li = 0; li < lines; li++) {
+    const normOff = (li - (lines - 1) / 2) * rowH;
+    // reference point for this line: center + offset along normal
+    const refX = cx + normOff * nx;
+    const refY = cy + normOff * ny;
+    // Find the t range where the line (ref + t*dir) is inside the image.
+    // x ∈ [0, w-1]  =>  t ∈ solve(0 <= refX + t*cosA < w)
+    // y ∈ [0, h-1]  =>  t ∈ solve(0 <= refY + t*sinA < h)
+    // The valid range is the intersection of the two.
+    let tLo = -diagLen / 2;
+    let tHi = diagLen / 2;
+
+    if (Math.abs(cosA) > 1e-12) {
+      const tx1 = -refX / cosA;
+      const tx2 = (width - 1 - refX) / cosA;
+      const txMin = Math.min(tx1, tx2);
+      const txMax = Math.max(tx1, tx2);
+      tLo = Math.max(tLo, txMin);
+      tHi = Math.min(tHi, txMax);
+    }
+    if (Math.abs(sinA) > 1e-12) {
+      const ty1 = -refY / sinA;
+      const ty2 = (height - 1 - refY) / sinA;
+      const tyMin = Math.min(ty1, ty2);
+      const tyMax = Math.max(ty1, ty2);
+      tLo = Math.max(tLo, tyMin);
+      tHi = Math.min(tHi, tyMax);
+    }
+
+    if (tLo >= tHi) continue; // line misses image
+
+    const numSamples = Math.min(maxSamples, Math.ceil((tHi - tLo) / xstep) + 1);
+    if (numSamples < 2) continue;
+
+    // Pre-sample raw brightness along the line
     const raw = new Float64Array(numSamples);
     for (let si = 0; si < numSamples; si++) {
-      raw[si] = source.sample(si * xstep, baseY);
+      const t = tLo + si * xstep;
+      raw[si] = source.sample(refX + t * cosA, refY + t * sinA);
     }
 
     const brightnesses = blurRadius > 0 ? boxBlur1D(raw, blurRadius) : raw;
@@ -79,17 +126,19 @@ export function generateWave(
       if (prevAmp < 0) prevAmp = targetAmp;
       prevAmp = prevAmp * 0.7 + targetAmp * 0.3;
 
-      const x = si * xstep;
-      const wy = baseY + Math.sin(phase) * prevAmp;
+      const t = tLo + si * xstep;
+      const sx = refX + t * cosA;
+      const sy = refY + t * sinA;
+      const disp = Math.sin(phase) * prevAmp;
+      const wx = sx + disp * nx;
+      const wy = sy + disp * ny;
       phase += Math.min(frequency / xstep, Math.PI / 4);
 
-      pts[si * 2] = x;
+      pts[si * 2] = Math.max(0, Math.min(width - 1, wx));
       pts[si * 2 + 1] = Math.max(0, Math.min(height - 1, wy));
     }
 
-    if (numSamples > 1) {
-      paths.push({ segments: pts, closed: false });
-    }
+    paths.push({ segments: pts, closed: false });
   }
 
   if (simplifyMm > 0) {
@@ -101,14 +150,15 @@ export function generateWave(
 
 export function defaultWaveParams(): WaveParams {
   return {
-    lines: 120,
-    xstep: 3,
-    amplitude: 6,
-    frequency: 0.04,
+    lines: 160,
+    xstep: 1,
+    amplitude: 12,
+    frequency: 0.5,
     contrast: 0.8,
     blackPoint: 30,
     whitePoint: 220,
     blur: 10,
-    simplifyMm: 0.3,
+    simplifyMm: 0,
+    angle: 0,
   };
 }
