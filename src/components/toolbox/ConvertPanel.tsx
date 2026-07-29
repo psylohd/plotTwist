@@ -327,13 +327,16 @@ export default function ConvertPanel() {
         /* Import layer selected, no filter picked yet — show filter menu */
         <div className="flex flex-col px-3 pb-3">
           {CONVERT_TYPES.map((t) => (
-            <button
+            <Button
               key={t.key}
-              className="flex items-center gap-2.5 w-full px-3 py-2 text-sm text-foreground-500 rounded-md hover:bg-default-100 text-left"
-              onClick={() => setSelectedFilter(t.key)}
+              size="sm"
+              variant="ghost"
+              fullWidth
+              className="justify-start"
+              onPress={() => setSelectedFilter(t.key)}
             >
               {t.label}
-            </button>
+            </Button>
           ))}
         </div>
       )}
