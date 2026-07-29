@@ -1,0 +1,31 @@
+{
+  "name": "plottwist",
+  "type": "module",
+  "version": "0.0.0",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/react": "^4.2.4",
+    "@heroui-pro/react": "latest",
+    "@heroui/react": "latest",
+    "@visioncortex/vtracer": "^1.0.0-alpha.2",
+    "d3-delaunay": "^6.0.4",
+    "framer-motion": "^12.6.3",
+    "lucide-react": "^1.27.0",
+    "react": "^19.1.2",
+    "react-dom": "^19.1.2",
+    "simplex-noise": "^4.0.3",
+    "zustand": "^5.0.5"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.12",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "astro": "^5.7.6",
+    "tailwindcss": "^4.1.12",
+    "typescript": "^5.8.3"
+  }
+}
