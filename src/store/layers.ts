@@ -4,12 +4,14 @@ import type { WaveParams } from "../engine/convert/wave";
 import type { SketchyParams } from "../engine/convert/sketchy";
 import type { CrossedParams } from "../engine/convert/crossed";
 import type { SpiralParams } from "../engine/convert/spiral";
+import type { WaveSpiralParams } from "../engine/convert/wave_spiral";
 import { generateSpirograph, normalizeSpirographParams } from "../engine/synthesis/spirograph";
 import { generateTopography } from "../engine/synthesis/topography";
 import { generateWave } from "../engine/convert/wave";
 import { generateSketchy } from "../engine/convert/sketchy";
 import { generateCrossed } from "../engine/convert/crossed";
 import { generateSpiral } from "../engine/convert/spiral";
+import { generateWaveSpiral } from "../engine/convert/wave_spiral";
 import { ImageRasterSource } from "../engine/raster/source";
 import type { CanvasItem, PathItem, RasterItem, GroupItem } from "../types/canvas";
 import { useSelectionStore } from "./selection";
@@ -358,6 +360,39 @@ export function restoreConvertLayers(): void {
           const imageData = ctx.getImageData(0, 0, img.width, img.height);
           const source = ImageRasterSource.fromImageData(imageData);
           const pathData = generateSpiral(source, rp);
+          const hw = img.width / 2, hh = img.height / 2;
+          const sw = PX_PER_MM * (config.penTipWidth);
+          const cx = docPxW / 2, cy = docPxH / 2;
+          const paths = pathData.map((data) => {
+            const out = new Float64Array(data.segments.length);
+            for (let i = 0; i < data.segments.length; i += 2) {
+              out[i] = data.segments[i] - hw;
+              out[i + 1] = data.segments[i + 1] - hh;
+            }
+            return makePathItem(layer.id, out, data.closed, "#000000", sw, { x: cx, y: cy, scaleX: scale, scaleY: scale });
+          });
+          const hiddenRaster = makeRasterItem(layer.id, img, { x: cx, y: cy, scaleX: scale, scaleY: scale, visible: false, opacity: 0.7 });
+          layerItemMap.set(layer.id, [hiddenRaster, ...paths]);
+        };
+        img.src = dataUrl;
+      }
+
+      else if (layer.tool === "wave_spiral") {
+        const p = layer.params as Record<string, unknown>;
+        const dataUrl = p._imageData as string | undefined;
+        if (!dataUrl) continue;
+        const wsp = p as unknown as WaveSpiralParams;
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min((docPxW * 0.8) / img.width, (docPxH * 0.8) / img.height);
+          const canvas = document.createElement("canvas");
+          canvas.width = img.width;
+          canvas.height = img.height;
+          const ctx = canvas.getContext("2d")!;
+          ctx.drawImage(img, 0, 0);
+          const imageData = ctx.getImageData(0, 0, img.width, img.height);
+          const source = ImageRasterSource.fromImageData(imageData);
+          const pathData = generateWaveSpiral(source, wsp);
           const hw = img.width / 2, hh = img.height / 2;
           const sw = PX_PER_MM * (config.penTipWidth);
           const cx = docPxW / 2, cy = docPxH / 2;

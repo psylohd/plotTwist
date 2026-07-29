@@ -4,6 +4,7 @@ import { defaultWaveParams, type WaveParams } from "../../engine/convert/wave";
 import { defaultSketchyParams, type SketchyParams } from "../../engine/convert/sketchy";
 import { defaultCrossedParams, type CrossedParams } from "../../engine/convert/crossed";
 import { defaultSpiralParams, type SpiralParams } from "../../engine/convert/spiral";
+import { defaultWaveSpiralParams, type WaveSpiralParams } from "../../engine/convert/wave_spiral";
 import { useLayersStore, getLayerItems, makePathItem } from "../../store/layers";
 import { useSelectionStore } from "../../store/selection";
 import { useDocumentStore } from "../../store/document";
@@ -12,13 +13,14 @@ import type { CanvasItem, RasterItem, PathItem } from "../../types/canvas";
 
 const PX_PER_MM = 3.78;
 
-type ConvertType = "wave" | "sketchy" | "crossed" | "spiral";
+type ConvertType = "wave" | "sketchy" | "crossed" | "spiral" | "wave_spiral";
 
 const CONVERT_TYPES: { key: ConvertType; label: string }[] = [
   { key: "wave", label: "Wave" },
   { key: "sketchy", label: "Sketchy" },
   { key: "crossed", label: "Crossed" },
   { key: "spiral", label: "Spiral" },
+  { key: "wave_spiral", label: "Wave Spiral" },
 ];
 
 function findRaster(items: CanvasItem[]): RasterItem | null {
@@ -90,6 +92,7 @@ export default function ConvertPanel() {
   const [sketchyParams, setSketchyParams] = useState<SketchyParams>(defaultSketchyParams());
   const [crossedParams, setCrossedParams] = useState<CrossedParams>(defaultCrossedParams());
   const [spiralParams, setSpiralParams] = useState<SpiralParams>(defaultSpiralParams());
+  const [waveSpiralParams, setWaveSpiralParams] = useState<WaveSpiralParams>(defaultWaveSpiralParams());
 
   const selectedLayer = useMemo(
     () => layers.find((l) => l.id === selectedId) ?? null,
@@ -147,6 +150,19 @@ export default function ConvertPanel() {
         resolution: convertParams.resolution as number,
       });
       setSelectedFilter("spiral");
+    } else if (tool === "wave_spiral" && convertParams.spacing !== undefined) {
+      setWaveSpiralParams({
+        spacing: convertParams.spacing as number,
+        xstep: convertParams.xstep as number,
+        amplitude: convertParams.amplitude as number,
+        frequency: convertParams.frequency as number,
+        contrast: (convertParams.contrast as number) ?? 0.8,
+        blackPoint: (convertParams.blackPoint as number) ?? 30,
+        whitePoint: (convertParams.whitePoint as number) ?? 220,
+        blur: (convertParams.blur as number) ?? 10,
+        simplifyMm: (convertParams.simplifyMm as number) ?? 0,
+      });
+      setSelectedFilter("wave_spiral");
     }
     setParamsLoaded(true);
   }
@@ -173,7 +189,8 @@ export default function ConvertPanel() {
     if (tool === "wave") return { ...waveParams };
     if (tool === "sketchy") return { ...sketchyParams };
     if (tool === "crossed") return { ...crossedParams };
-    return { ...spiralParams };
+    if (tool === "spiral") return { ...spiralParams };
+    return { ...waveSpiralParams };
   }
 
   // ---- Actions ----
@@ -261,7 +278,7 @@ export default function ConvertPanel() {
         <NF value={crossedParams.nibSize} onChange={(v) => setCrossedParams((x) => ({ ...x, nibSize: v }))} min={1} max={7} step={2} label="Nib Size" />
       </>
     );
-    return (
+    if (tool === "spiral") return (
       <>
         <NF value={spiralParams.levels[0]} onChange={(v) => setSpiralParams((x) => ({ ...x, levels: [v, x.levels[1], x.levels[2], x.levels[3]] }))} min={0} max={255} step={1} label="Level 1" />
         <NF value={spiralParams.levels[1]} onChange={(v) => setSpiralParams((x) => ({ ...x, levels: [x.levels[0], v, x.levels[2], x.levels[3]] }))} min={0} max={255} step={1} label="Level 2" />
@@ -269,6 +286,15 @@ export default function ConvertPanel() {
         <NF value={spiralParams.levels[3]} onChange={(v) => setSpiralParams((x) => ({ ...x, levels: [x.levels[0], x.levels[1], x.levels[2], v] }))} min={0} max={255} step={1} label="Level 4" />
         <NF value={spiralParams.spacing} onChange={(v) => setSpiralParams((x) => ({ ...x, spacing: v }))} min={1} max={20} step={1} label="Spacing" />
         <NF value={spiralParams.nibSize} onChange={(v) => setSpiralParams((x) => ({ ...x, nibSize: v }))} min={1} max={7} step={2} label="Nib Size" />
+      </>
+    );
+    return (
+      <>
+        <NF value={waveSpiralParams.spacing} onChange={(v) => setWaveSpiralParams((x) => ({ ...x, spacing: v }))} min={1} max={20} step={1} label="Spacing" />
+        <NF value={waveSpiralParams.xstep} onChange={(v) => setWaveSpiralParams((x) => ({ ...x, xstep: v }))} min={1} max={10} step={1} label="X Step" />
+        <NF value={waveSpiralParams.amplitude} onChange={(v) => setWaveSpiralParams((x) => ({ ...x, amplitude: v }))} min={1} max={40} step={1} label="Amplitude" />
+        <NF value={waveSpiralParams.frequency} onChange={(v) => setWaveSpiralParams((x) => ({ ...x, frequency: v }))} min={0.2} max={0.8} step={0.01} label="Frequency" />
+        <NF value={waveSpiralParams.simplifyMm} onChange={(v) => setWaveSpiralParams((x) => ({ ...x, simplifyMm: v }))} min={0} max={5} step={0.1} label="Simplify (mm)" />
       </>
     );
   }

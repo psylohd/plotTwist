@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { RasterItem } from "../types/canvas";
 
-type ConvertTool = "wave" | "sketchy" | "crossed" | "spiral";
+type ConvertTool = "wave" | "sketchy" | "crossed" | "spiral" | "wave_spiral";
 
 export interface PathResult {
   segments: Float64Array;

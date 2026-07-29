@@ -2,11 +2,12 @@ import { generateWave, type WaveParams } from "../engine/convert/wave";
 import { generateSketchy, type SketchyParams } from "../engine/convert/sketchy";
 import { generateCrossed, type CrossedParams } from "../engine/convert/crossed";
 import { generateSpiral, type SpiralParams } from "../engine/convert/spiral";
+import { generateWaveSpiral, type WaveSpiralParams } from "../engine/convert/wave_spiral";
 import { ImageRasterSource } from "../engine/raster/source";
 
-type ConvertTool = "wave" | "sketchy" | "crossed" | "spiral";
+type ConvertTool = "wave" | "sketchy" | "crossed" | "spiral" | "wave_spiral";
 
-type ConvertParams = WaveParams | SketchyParams | CrossedParams | SpiralParams;
+type ConvertParams = WaveParams | SketchyParams | CrossedParams | SpiralParams | WaveSpiralParams;
 
 interface WorkerRequest {
   id: number;
@@ -32,7 +33,8 @@ onmessage = (e: MessageEvent<WorkerRequest>) => {
   if (tool === "wave") paths = generateWave(source, params as WaveParams);
   else if (tool === "sketchy") paths = generateSketchy(source, params as SketchyParams);
   else if (tool === "crossed") paths = generateCrossed(source, params as CrossedParams);
-  else paths = generateSpiral(source, params as SpiralParams);
+  else if (tool === "spiral") paths = generateSpiral(source, params as SpiralParams);
+  else paths = generateWaveSpiral(source, params as WaveSpiralParams);
 
   const results: PathResult[] = paths.map((p) => ({
     segments: p.segments.buffer as ArrayBuffer,

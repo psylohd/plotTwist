@@ -15,11 +15,10 @@ import {
   type WaveParams,
 } from "../../engine/convert/wave";
 import {
-  generateTopography,
-  defaultTopographyParams,
-  normalizeTopographyParams,
-  type TopographyParams,
-} from "../../engine/synthesis/topography";
+  generateWaveSpiral,
+  defaultWaveSpiralParams,
+  type WaveSpiralParams,
+} from "../../engine/convert/wave_spiral";
 import { ImageRasterSource } from "../../engine/raster/source";
 import { useLayersStore, getLayerItems, makePathItem } from "../../store/layers";
 import { useSelectionStore } from "../../store/selection";
@@ -512,6 +511,34 @@ function ConvertSection() {
       if (importLayer.visible) toggleVisible(importLayer.id);
       setParentId(importLayer.id, useLayersStore.getState().layers[0].id);
     }
+
+    if (tool === "wave_spiral") {
+      const importLayer = layers.find((l) => l.tool === "import" && l.visible);
+      if (!importLayer) return;
+      const items = getLayerItems(importLayer.id);
+      const raster = findRaster(items);
+      if (!raster || !raster.image || !raster.image.complete) return;
+
+      const canvas = document.createElement("canvas");
+      canvas.width = raster.image.width;
+      canvas.height = raster.image.height;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(raster.image, 0, 0);
+      const imageData = ctx.getImageData(0, 0, raster.image.width, raster.image.height);
+      const source = ImageRasterSource.fromImageData(imageData);
+      const params = defaultWaveSpiralParams();
+      const pathData = generateWaveSpiral(source, params);
+
+      const sw = PX_PER_MM * penMm;
+      const pathItems = pathData.map((data) =>
+        makePathItem("", data.segments, data.closed, "#000000", sw),
+      );
+      const dataUrl = canvas.toDataURL();
+      addLayer(importLayer.name, "wave_spiral", pathItems, { ...params, _type: "wave_spiral", _imageData: dataUrl, _importLayerId: importLayer.id });
+      select(useLayersStore.getState().layers[0].id);
+      if (importLayer.visible) toggleVisible(importLayer.id);
+      setParentId(importLayer.id, useLayersStore.getState().layers[0].id);
+    }
   }, [addLayer, select, toggleVisible, setParentId, layers]);
 
   return (
@@ -520,6 +547,7 @@ function ConvertSection() {
       <div className="flex flex-wrap gap-1.5">
         {[
           { name: "Wave", tool: "wave", enabled: true, icon: <Waves className="w-3.5 h-3.5" /> },
+          { name: "Wave Spiral", tool: "wave_spiral", enabled: true, icon: <Waves className="w-3.5 h-3.5" /> },
         ].map((t) => (
           <Button key={t.tool} size="sm" variant="ghost" isDisabled={!t.enabled}
             onPress={() => handleConvert(t.tool)}>
@@ -543,6 +571,7 @@ export default function PropertiesPanel({ layerId }: { layerId: string }) {
     layer.tool === "spirograph" ? "Spirograph" :
     layer.tool === "topography" ? "Topography" :
     layer.tool === "wave" ? "Wave" :
+    layer.tool === "wave_spiral" ? "Wave Spiral" :
     layer.tool === "import" ? "Import" : "Properties";
 
   return (
